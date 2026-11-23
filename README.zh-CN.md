@@ -13,9 +13,9 @@ JustOneAPI MCP 支持远程 Streamable HTTP 和本地 stdio。当前已验证及
 
 - ChatGPT Web 自定义 MCP 连接：需在高级 OAuth 设置中明确选择 DCR；已有 DCR 连接已验证可读取目录。
 - Codex CLI 和 Codex IDE 扩展：显式指定 DCR 的 OAuth 路径，已验证。
+- Claude 网页版已验证可使用 JustOneAPI 预注册的 Client ID 完成 OAuth。
 - Cursor、Hermes Agent 及其他支持自定义请求头的客户端：现有 API Token 兼容方式。
-- Claude.ai、Claude Desktop 和 Claude Code：OAuth 仍在兼容性测试中；Claude Code 可继续使用
-  现有 API Token 请求头。
+- Claude Desktop 和 Claude Code 的 OAuth 尚未验证。Claude Code 可继续使用现有 API Token 请求头。
 
 截至 2026-10-22，ChatGPT 的 CIMD 接入存在授权失败问题，暂不推荐。仅填写地址并选择 OAuth
 可能自动使用 CIMD；DCR 成功不代表 CIMD 可用。CIMD 将在服务端网络访问和完整授权流程验证
@@ -28,7 +28,7 @@ JustOneAPI MCP 支持远程 Streamable HTTP 和本地 stdio。当前已验证及
 
 ### 使用 OAuth 的远程 HTTP
 
-生产服务支持 DCR OAuth。使用下面的地址，并按客户端步骤明确选择 DCR：
+使用下面的地址，并按所用客户端的步骤配置 OAuth。
 
 ```text
 https://mcp.justoneapi.com/mcp
@@ -65,9 +65,16 @@ Codex CLI 和 Codex IDE 扩展共享 MCP 配置；ChatGPT Web 连接需要单独
 请核对高级设置中的注册方式；`invalid_request` 也可能有其他原因。DCR 仍失败时，向支持提供
 发生时间、注册方式和错误信息，不要发送 API Token、授权码或其他凭据。
 
-Claude.ai、Claude Desktop 和 Claude Code 的 OAuth 接入仍在兼容性测试中，暂不列为正式支持的
-OAuth 连接方式。Claude Code 可以通过 `--header "Authorization: Bearer your_token"` 使用现有
-API Token；不要把下面的通用 JSON 直接当作 Claude Code 配置。
+#### Claude 网页版
+
+1. 在 Claude 打开 **Plugins**，选择 **Add → Add custom connector**。填写名称和
+   `https://mcp.justoneapi.com/mcp`，点击 **Continue**。
+2. 选择 **Sign in now** 和 **Use your own OAuth client**。打开
+   [JustOneAPI MCP 接入指南](https://justoneapi.com/zh/mcp)，展开手动配置并选择 **Claude 网页版**。
+   将公开 Client ID 复制到 **OAuth client ID**，将 **OAuth client secret** 留空，然后点击 **Add**。
+3. 登录自己的 JustOneAPI 账号，核对申请的权限，选择 API Token 并批准连接。
+
+可以让 Claude 调用 `get_account_balance` 免费验证授权。
 
 授权页会展示申请的 scope。账户 Owner 可以选择已有 API Token 或创建专用 Token；Token
 Member 只能使用分配给自己的固定 Token。后续断开应用只会撤销该 OAuth 连接，不会停用或
@@ -75,7 +82,8 @@ Member 只能使用分配给自己的固定 Token。后续断开应用只会撤�
 
 ### 使用现有 API Token 的远程 HTTP
 
-原有的请求头接入方式继续兼容：
+Claude Code 可通过 `--header "Authorization: Bearer your_token"` 使用现有 API Token。
+支持 JSON 配置的客户端可参考下面的请求头配置。
 
 ```json
 {

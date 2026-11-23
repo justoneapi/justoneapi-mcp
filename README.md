@@ -16,10 +16,11 @@ and compatibility paths include:
 - ChatGPT web custom MCP connections: explicitly select DCR in advanced OAuth
   settings. An existing DCR connection has been verified with a catalog read.
 - Codex CLI and the Codex IDE extension: explicit DCR OAuth, verified.
+- Claude web OAuth has been verified with a pre-registered JustOneAPI client ID.
 - Cursor, Hermes Agent, and other clients with custom headers: existing API
   Token compatibility method.
-- Claude.ai, Claude Desktop, and Claude Code: OAuth remains under compatibility
-  testing; Claude Code can use an existing API Token header.
+- OAuth remains unverified in Claude Desktop and Claude Code. Claude Code can use
+  an existing API Token header.
 
 As of October 22, 2026, ChatGPT CIMD connections can fail during authorization
 and are temporarily not recommended. Entering the URL and choosing OAuth alone
@@ -35,8 +36,7 @@ policy. Clients without OAuth can keep using a legacy API Token header or local 
 
 ### Remote HTTP with OAuth
 
-Production supports DCR OAuth. Use this URL and explicitly select DCR using the
-client instructions below:
+Use this URL and follow the OAuth setup for your client below:
 
 ```text
 https://mcp.justoneapi.com/mcp
@@ -81,11 +81,18 @@ uses CIMD. Check the registration method in advanced settings. Other problems ca
 also cause `invalid_request`. If DCR fails, send support the time, registration
 method, and error message without API Tokens, authorization codes, or other credentials.
 
-OAuth for Claude.ai, Claude Desktop, and Claude Code remains under compatibility
-testing and is not yet offered as a generally supported OAuth connection.
-Claude Code can use an existing API Token with
-`--header "Authorization: Bearer your_token"`; do not treat the generic JSON
-below as a Claude Code configuration.
+#### Claude web
+
+1. In Claude, open **Plugins**, then choose **Add → Add custom connector**. Enter
+   a name and `https://mcp.justoneapi.com/mcp`, then click **Continue**.
+2. Choose **Sign in now** and **Use your own OAuth client**. Open the
+   [JustOneAPI MCP setup guide](https://justoneapi.com/en/mcp) and expand the
+   manual setup section. Select **Claude Web** and copy the public Client ID into
+   **OAuth client ID**. Leave **OAuth client secret** blank and click **Add**.
+3. Sign in to your own JustOneAPI account, review the requested permissions,
+   select an API Token, and approve the connection.
+
+For a free authorization check, ask Claude to call `get_account_balance`.
 
 The authorization page shows the requested scopes. An account owner selects an
 existing API Token or creates a dedicated one; a Token Member can only use the
@@ -94,7 +101,9 @@ OAuth connection; it does not disable or delete the linked API Token.
 
 ### Remote HTTP with an existing API Token
 
-The existing header-based connection remains supported for compatibility:
+Claude Code can use an existing API Token with
+`--header "Authorization: Bearer your_token"`. Clients that accept a JSON
+configuration can use the following header-based setup:
 
 ```json
 {

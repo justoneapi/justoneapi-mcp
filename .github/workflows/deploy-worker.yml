@@ -22,6 +22,8 @@ jobs:
         run: test "${GITHUB_REF}" = "refs/heads/main"
 
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v6
         with:
@@ -43,39 +45,115 @@ jobs:
       - name: Build the Worker without deploying
         run: npm run build:worker
 
-      - name: Upload and deploy one Worker version
+      - name: Select and deploy one Worker version
         shell: bash
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           test -n "${CLOUDFLARE_API_TOKEN}"
-          output_path="$(mktemp "${RUNNER_TEMP}/mcp-worker-version.XXXXXX")"
-          trap 'rm -f "$output_path"' EXIT
+          wrangler=./node_modules/.bin/wrangler
+          uuid='^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+          worker_paths=(. ':(exclude).github/workflows/deploy-worker.yml')
+          source_commit="$(git log -1 --first-parent --format=%H HEAD -- "${worker_paths[@]}")"
+          [[ "$source_commit" =~ ^[0-9a-f]{40}$ ]]
+          git diff --quiet "$source_commit" HEAD -- "${worker_paths[@]}"
+          echo "Worker source commit: $source_commit"
 
-          # Deploy code without reapplying Custom Domains or Cron Triggers.
-          WRANGLER_OUTPUT_FILE_PATH="$output_path" ./node_modules/.bin/wrangler versions upload \
-            --keep-vars --tag "$GITHUB_SHA"
+          # Pinned Wrangler limits its list command to ten versions. This API
+          # query returns every deployable version under the same Worker scope.
+          find_worker_version() {
+            node --input-type=module - "$source_commit" "$uuid" <<'NODE'
+          import { unstable_readConfig } from "wrangler";
 
-          version_id="$(node --input-type=module - "$output_path" <<'NODE'
+          const [, , tag, uuidPattern] = process.argv;
+          const { account_id: accountId, name } = unstable_readConfig({ config: "wrangler.jsonc" });
+          if (name !== "justoneapi-mcp" || !/^[0-9a-f]{32}$/.test(accountId ?? "")) {
+            throw new Error("Expected the production justoneapi-mcp Worker configuration");
+          }
+          const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/workers/scripts/${name}/versions?deployable=true`;
+          const response = await fetch(url, {
+            headers: { Authorization: `Bearer ${process.env.CLOUDFLARE_API_TOKEN}` },
+            redirect: "error",
+            signal: AbortSignal.timeout(15_000),
+          });
+          if (!response.ok) throw new Error(`Worker version lookup failed with HTTP ${response.status}`);
+          const result = await response.json();
+          if (result.success !== true || !Array.isArray(result.result?.items)) {
+            throw new Error("Worker version lookup returned an invalid result");
+          }
+          const matches = result.result.items.filter((item) => item?.annotations?.["workers/tag"] === tag);
+          if (matches.length === 0) process.exit(0);
+          const id = matches[0]?.id;
+          if (matches.length !== 1 || typeof id !== "string" || !new RegExp(uuidPattern, "i").test(id)) {
+            throw new Error("Expected exactly one valid Worker version for the source commit");
+          }
+          process.stdout.write(id);
+          NODE
+          }
+
+          # Wrangler can fail after upload while resolving the account's
+          # Workers.dev preview hostname. Recover only this exact failure.
+          recover_uploaded_version() {
+            node --input-type=module - "$1" "$uuid" <<'NODE'
           import { readFileSync } from "node:fs";
 
-          const uploads = readFileSync(process.argv[2], "utf8")
-            .split("\n")
-            .filter((line) => line.trim())
-            .map((line) => JSON.parse(line))
-            .filter((entry) => entry?.type === "version-upload");
-          const [upload] = uploads;
-          const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-
-          if (uploads.length !== 1 || upload.version !== 1 ||
-              upload.worker_name !== "justoneapi-mcp" ||
-              typeof upload.version_id !== "string" || !uuid.test(upload.version_id)) {
-            throw new Error("Expected exactly one valid version ID for justoneapi-mcp");
+          const [, , path, uuidPattern] = process.argv;
+          const log = readFileSync(path, "utf8").replace(/\u001b\[[0-?]*[ -/]*[@-~]/g, "");
+          const uploads = [...log.matchAll(/^Uploaded justoneapi-mcp \([^\r\n]+\)\r?$/gm)];
+          const ids = [...log.matchAll(/^Worker Version ID: ([^\r\n ]+)\r?$/gm)];
+          const failures = [...log.matchAll(/A request to the Cloudflare API \(([^)]+)\) failed\./g)];
+          const codes = [...log.matchAll(/\[code:\s*(\d+)\]/g)];
+          if (uploads.length !== 1 || ids.length !== 1 || failures.length !== 1 || codes.length !== 1 ||
+              (log.match(/\[ERROR\]/g) ?? []).length !== 1 ||
+              uploads[0].index >= ids[0].index || ids[0].index >= failures[0].index ||
+              !/^\/accounts\/[0-9a-f]{32}\/workers\/subdomain$/.test(failures[0][1]) ||
+              codes[0][1] !== "10000" || !new RegExp(uuidPattern, "i").test(ids[0][1])) {
+            throw new Error("Worker upload did not complete with the known preview lookup failure");
           }
-          process.stdout.write(upload.version_id);
+          process.stdout.write(ids[0][1]);
           NODE
-          )"
-          ./node_modules/.bin/wrangler versions deploy "${version_id}@100%" --yes
+          }
+
+          version_id="$(find_worker_version)"
+          if [[ -z "$version_id" ]]; then
+            output_path="$(mktemp "${RUNNER_TEMP}/mcp-worker-version.XXXXXX")"
+            upload_log="$(mktemp "${RUNNER_TEMP}/mcp-worker-upload.XXXXXX")"
+            trap 'rm -f "$output_path" "$upload_log"' EXIT
+
+            if WRANGLER_OUTPUT_FILE_PATH="$output_path" "$wrangler" versions upload \
+                --keep-vars --tag "$source_commit" 2>&1 | tee "$upload_log"; then
+              uploaded_id="$(jq -ser --arg uuid "$uuid" '
+                map(select(.type == "version-upload"))
+                | if length == 1 and .[0].version == 1 and .[0].worker_name == "justoneapi-mcp"
+                    and (.[0].version_id | test($uuid; "i")) then .[0].version_id
+                  else error("Missing or invalid Worker upload output") end
+              ' "$output_path")"
+            else
+              uploaded_id="$(recover_uploaded_version "$upload_log")"
+            fi
+            version_id="$(find_worker_version)"
+            if [[ "$version_id" != "$uploaded_id" ]]; then
+              echo "The uploaded version and the tagged Worker version do not match" >&2
+              exit 1
+            fi
+          fi
+
+          active_status="$("$wrangler" deployments status --json | jq -er --arg id "$version_id" --arg uuid "$uuid" '
+            if (.versions | type) != "array" or (.versions | length) == 0 or
+                any(.versions[]; (.version_id | type) != "string" or (.version_id | test($uuid; "i") | not) or
+                  (.percentage | type) != "number" or .percentage < 0 or .percentage > 100) or
+                ([.versions[].percentage] | add) != 100 then
+              error("Invalid active Worker deployment")
+            elif (.versions | length) == 1 and .versions[0].version_id == $id and .versions[0].percentage == 100 then
+              "current"
+            else "different" end
+          ')"
+          if [[ "$active_status" == current ]]; then
+            echo "Worker version $version_id is already serving 100% of traffic"
+          else
+            # Deploy code without reapplying Custom Domains or Cron Triggers.
+            "$wrangler" versions deploy "${version_id}@100%" --yes
+          fi
 
       - name: Verify production health and OAuth documentation
         run: |

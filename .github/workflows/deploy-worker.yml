@@ -43,7 +43,77 @@ jobs:
       - name: Build the Worker without deploying
         run: npm run build:worker
 
-      - name: Deploy the production Worker
+      - name: Upload and deploy one Worker version
+        shell: bash
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: test -n "${CLOUDFLARE_API_TOKEN}" && npx wrangler deploy
+        run: |
+          test -n "${CLOUDFLARE_API_TOKEN}"
+          output_path="$(mktemp "${RUNNER_TEMP}/mcp-worker-version.XXXXXX")"
+          trap 'rm -f "$output_path"' EXIT
+
+          # Deploy code without reapplying Custom Domains or Cron Triggers.
+          WRANGLER_OUTPUT_FILE_PATH="$output_path" ./node_modules/.bin/wrangler versions upload \
+            --keep-vars --tag "$GITHUB_SHA"
+
+          version_id="$(node --input-type=module - "$output_path" <<'NODE'
+          import { readFileSync } from "node:fs";
+
+          const uploads = readFileSync(process.argv[2], "utf8")
+            .split("\n")
+            .filter((line) => line.trim())
+            .map((line) => JSON.parse(line))
+            .filter((entry) => entry?.type === "version-upload");
+          const [upload] = uploads;
+          const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+          if (uploads.length !== 1 || upload.version !== 1 ||
+              upload.worker_name !== "justoneapi-mcp" ||
+              typeof upload.version_id !== "string" || !uuid.test(upload.version_id)) {
+            throw new Error("Expected exactly one valid version ID for justoneapi-mcp");
+          }
+          process.stdout.write(upload.version_id);
+          NODE
+          )"
+          ./node_modules/.bin/wrangler versions deploy "${version_id}@100%" --yes
+
+      - name: Verify production health and OAuth documentation
+        run: |
+          node --input-type=module <<'NODE'
+          import { setTimeout } from "node:timers/promises";
+
+          const origin = "https://mcp.justoneapi.com";
+          const documentation = "https://github.com/justoneapi/justoneapi-mcp";
+
+          async function read(path) {
+            const response = await fetch(`${origin}${path}`, {
+              cache: "no-store",
+              headers: { Accept: "application/json", "User-Agent": "JustOneAPI-readonly-monitor/1.0" },
+              redirect: "error",
+              signal: AbortSignal.timeout(10_000),
+            });
+            if (!response.ok) throw new Error(`${path} returned HTTP ${response.status}`);
+            return response.json();
+          }
+
+          for (let attempt = 1; attempt <= 12; attempt++) {
+            try {
+              const [health, metadata] = await Promise.all([
+                read("/health"),
+                read("/.well-known/oauth-protected-resource/mcp"),
+              ]);
+              if (health.ok !== true || health.catalog_loaded !== true) {
+                throw new Error("MCP health or catalog check failed");
+              }
+              if (metadata.resource !== `${origin}/mcp` ||
+                  metadata.resource_documentation !== documentation) {
+                throw new Error("MCP OAuth metadata has not switched to the current documentation");
+              }
+              console.log("Verified MCP health and OAuth documentation");
+              break;
+            } catch (error) {
+              if (attempt === 12) throw error;
+              await setTimeout(5_000);
+            }
+          }
+          NODE

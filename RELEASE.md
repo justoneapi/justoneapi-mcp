@@ -117,11 +117,15 @@ and `node --test scripts/registry-release.check.mjs` before release. Use mock
 upstream responses for API/account regressions; acceptance does not require paid
 API requests.
 
-`server.json` uses Registry metadata version `2.0.1`, adds the existing public
-256x256 brand PNG, and describes anonymous discovery accurately. This metadata
-version does not publish a new npm package. The reviewed publisher remains
-restricted to the exact entry and commit. After the Worker rollout is separately
-approved and verified, publish the new entry through
-`.github/workflows/publish-mcp-registry.yml` and read back the exact version plus
-`latest` to confirm the icon and description. Do not overwrite the existing
-`2.0.0` Registry entry or retry an uncertain publication without a readback.
+`server.json` defines Registry entry `io.github.justoneapi/justoneapi` at
+version `2.0.1` under `justoneapi/justoneapi-mcp`. It uses the public 256x256
+brand PNG and the same `https://mcp.justoneapi.com/mcp` endpoint as the existing
+`io.github.justoneapi-official/justoneapi` entry. Registry metadata is versioned
+independently of npm.
+
+Run `.github/workflows/publish-mcp-registry.yml` with `publish=false` and the
+exact reviewed `main` commit to validate the entry and read its registry state.
+After explicit approval for the public listing, use `publish=true` with that
+same commit. Read back the exact version and `latest` to confirm the metadata
+and endpoint. If a publication result is unclear, read the exact version before
+retrying.

@@ -1,11 +1,11 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.justoneapi-official/justoneapi",
+  "name": "io.github.justoneapi/justoneapi",
   "title": "JustOneAPI",
   "description": "Discover social and commerce APIs without login; authenticate for API calls and account data.",
   "version": "2.0.1",
   "repository": {
-    "url": "https://github.com/justoneapi-official/justoneapi-mcp",
+    "url": "https://github.com/justoneapi/justoneapi-mcp",
     "source": "github"
   },
   "websiteUrl": "https://justoneapi.com/en",

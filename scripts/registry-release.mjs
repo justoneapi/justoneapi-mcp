@@ -3,7 +3,7 @@ import { appendFile, readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 
 export const registryOrigin = "https://registry.modelcontextprotocol.io";
-export const reviewedName = "io.github.justoneapi-official/justoneapi";
+export const reviewedName = "io.github.justoneapi/justoneapi";
 export const reviewedVersion = "2.0.1";
 
 const fields = [
@@ -25,7 +25,7 @@ export function validateCandidate(entry) {
     src: "https://justoneapi.com/logo/justoneapi-brand.png", mimeType: "image/png", sizes: ["256x256"],
   }]);
   assert.deepEqual(entry.repository, {
-    url: "https://github.com/justoneapi-official/justoneapi-mcp", source: "github",
+    url: "https://github.com/justoneapi/justoneapi-mcp", source: "github",
   });
   assert.deepEqual(entry.remotes, [{ type: "streamable-http", url: "https://mcp.justoneapi.com/mcp" }]);
   return entry;

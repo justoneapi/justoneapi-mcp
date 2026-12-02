@@ -11,16 +11,17 @@ const clone = () => structuredClone(entry);
 const record = server => ({ server, _meta: { "io.modelcontextprotocol.registry/official": { status: "active" } } });
 
 test("a reviewed entry is addressed by exact namespace and version", () => {
-  assert.equal(versionURL(entry), "https://registry.modelcontextprotocol.io/v0.1/servers/io.github.justoneapi-official%2Fjustoneapi/versions/2.0.1");
+  assert.equal(versionURL(entry), "https://registry.modelcontextprotocol.io/v0.1/servers/io.github.justoneapi%2Fjustoneapi/versions/2.0.1");
 });
 
-test("unreviewed destinations, packages, headers and versions cannot be submitted", () => {
+test("unreviewed namespaces, repositories, destinations, packages, headers and versions cannot be submitted", () => {
   for (const mutate of [
     e => { e.remotes[0].url = "https://example.com/mcp"; },
     e => { e.remotes[0].headers = [{ name: "Authorization", value: "not-a-real-secret" }]; },
     e => { e.packages = []; },
     e => { e.version = "2.0.2"; },
-    e => { e.name = "io.github.someone/other"; },
+    e => { e.name = "io.github.justoneapi-official/justoneapi"; },
+    e => { e.repository.url = "https://github.com/justoneapi-official/justoneapi-mcp"; },
     e => { e.icons[0].src = "https://example.com/icon.png"; },
     e => { e.icons[0].mimeType = "image/svg+xml"; },
     e => { e.icons[0].sizes = ["96x96"]; },

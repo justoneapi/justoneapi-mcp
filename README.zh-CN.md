@@ -103,15 +103,15 @@ Catalog 构建和动态发布使用内置的公开安全校验，不需要运维
 
 ### 本地 stdio
 
-截至 2026-08-25，npm 的 `latest` 仍是旧版 `1.0.1`，不是仓库中的 2.0 实现。如果必须在本地
-使用 stdio，请固定版本，避免把旧 CLI 当作与线上 v2 服务完全相同的实现：
+npm 的 `latest` 标签指向 `2.0.0`，要求 Node.js 20 或更高版本。
+使用以下固定版本的配置在本地通过 stdio 运行：
 
 ```json
 {
   "mcpServers": {
     "justoneapi": {
       "command": "npx",
-      "args": ["-y", "justoneapi-mcp@1.0.1"],
+      "args": ["-y", "justoneapi-mcp@2.0.0"],
       "env": {
         "JUSTONEAPI_TOKEN": "your_token"
       }
@@ -120,9 +120,9 @@ Catalog 构建和动态发布使用内置的公开安全校验，不需要运维
 }
 ```
 
-旧版 `1.0.1` 支持 Node.js 18 或更高版本，其工具结构不等同于线上 v2。OAuth 只用于远程
-Worker；stdio 仍从本地读取 `JUSTONEAPI_TOKEN`。2.0 发布到 npm 后，再按实际 dist-tag 更新
-这里的版本说明。
+如果使用 Node.js 18，请将同一份配置的 `args` 改为
+`["-y", "justoneapi-mcp@1.0.3"]`。该版本使用旧版工具结构。
+远程 Worker 支持 OAuth。本地 stdio 从环境变量读取 `JUSTONEAPI_TOKEN`。
 
 ## 认证与权限范围
 
@@ -180,10 +180,8 @@ Worker 使用 `private_key_jwt` 调用授权服务器的 introspection 和 RFC 8
 私有 JWK Set 与 active `kid` 必须保存在 Worker Secret 中，禁止提交 `.dev.vars`、PEM 或私钥
 JWK。轮换时先同时发布新旧公钥，再切换 active `kid`，经过重叠期后再删除旧密钥。
 
-npm 2.0 会先通过 OIDC trusted publishing 发布到 `next` dist-tag。该版本的 Node.js 20、22、
-24 smoke 检查全部通过后，由操作人员使用 npm 2FA 独立执行
-`npm dist-tag add justoneapi-mcp@2.0.0 latest`。此步骤不使用 `NPM_TOKEN` 自动化。完整清单见
-[RELEASE.md](RELEASE.md)。
+npm `2.0.0` 通过 OIDC trusted publishing 发布到 `next`。在 Node.js 20、22 和 24 的冒烟测试
+通过后，操作人员使用 npm 2FA 将该版本设为 `latest`。手动切换步骤见 [RELEASE.md](RELEASE.md)。
 
 ## 使用示例
 

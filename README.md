@@ -120,16 +120,15 @@ configuration can use the following header-based setup:
 
 ### Local stdio
 
-As of 2026-08-25, npm `latest` is still the legacy `1.0.1` package, not the v2
-implementation in this repository. If you require local stdio, pin the version
-so the legacy CLI is not mistaken for the hosted v2 service:
+The npm `latest` tag points to `2.0.0`, which requires Node.js 20 or newer.
+Use this pinned configuration for local stdio:
 
 ```json
 {
   "mcpServers": {
     "justoneapi": {
       "command": "npx",
-      "args": ["-y", "justoneapi-mcp@1.0.1"],
+      "args": ["-y", "justoneapi-mcp@2.0.0"],
       "env": {
         "JUSTONEAPI_TOKEN": "your_token"
       }
@@ -138,10 +137,10 @@ so the legacy CLI is not mistaken for the hosted v2 service:
 }
 ```
 
-Legacy `1.0.1` supports Node.js 18 or newer, and its tool layout is not the same as
-the hosted v2 service. OAuth applies only to the remote Worker; stdio continues
-to read `JUSTONEAPI_TOKEN` locally. Update this version guidance after v2 is
-actually published to an npm dist-tag.
+On Node.js 18, set `args` in the same configuration to
+`["-y", "justoneapi-mcp@1.0.3"]`. This release uses the legacy tool layout.
+OAuth is available on the remote Worker. Local stdio reads
+`JUSTONEAPI_TOKEN` from the local environment.
 
 Catalog builds and dynamic releases use built-in public-safety validation and require no operator
 security registry or secret. Runtime API and account calls return the upstream payload without
@@ -217,11 +216,10 @@ secrets; never commit `.dev.vars`, PEM files, or private JWK sets. Rotate keys b
 publishing old and new public keys first, switching the active `kid` second, and
 removing the retired key only after the overlap period.
 
-npm 2.0 will first be published under the `next` dist-tag through OIDC trusted
-publishing. After the exact published artifact passes the Node.js 20, 22, and
-24 smoke checks, an operator promotes it separately with npm 2FA using
-`npm dist-tag add justoneapi-mcp@2.0.0 latest`. This is never automated with an
-`NPM_TOKEN`. See [RELEASE.md](RELEASE.md).
+npm `2.0.0` was published to `next` through OIDC trusted publishing. After
+smoke tests on Node.js 20, 22, and 24, an operator promoted the package to
+`latest` with npm 2FA. See [RELEASE.md](RELEASE.md) for the manual promotion
+procedure.
 
 ## Things You Can Ask
 
